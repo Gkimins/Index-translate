@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Index Translate</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --card: #fff; --fg: #1f2328; --muted: #6b7280; --border: #dfe3e8;
+    --accent: #00a1d6; --accent-fg: #fff; --accent-soft: #e3f5fb; --danger: #d93025;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1d21; --card: #25282d; --fg: #e6e8eb; --muted: #9aa1ab; --border: #383c43;
+      --accent: #23ade5; --accent-soft: #1f3540; --danger: #ff6b5e;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fg); background: var(--bg);
+    display: flex; flex-direction: column; padding: 8px; gap: 8px; overflow: hidden; user-select: none;
+  }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button {
+    border: 1px solid var(--border); background: var(--card); border-radius: 7px; padding: 3px 9px;
+    cursor: pointer; white-space: nowrap; line-height: 1.4;
+  }
+  button:hover { border-color: var(--accent); }
+  button.icon { padding: 3px 7px; min-width: 30px; }
+  button.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  .toolbar { display: flex; align-items: center; gap: 5px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; background: var(--card); flex-shrink: 0; }
+  .seg button { border: 0; border-radius: 0; border-right: 1px solid var(--border); padding: 3px 8px; }
+  .seg button:last-child { border-right: 0; }
+  .seg select { border: 0; background: transparent; padding: 3px 2px; outline: none; cursor: pointer; width: 68px; }
+  .seg select.on { background: var(--accent); color: var(--accent-fg); }
+  .seg select option { color: var(--fg); background: var(--card); }
+  .spacer { flex: 1; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+  .card:focus-within { border-color: var(--accent); }
+  textarea {
+    width: 100%; border: 0; outline: none; resize: none; background: transparent; display: block;
+    user-select: text; padding: 0; overflow-y: hidden;
+  }
+  #input { min-height: 4.5em; }
+  .row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
+
+  #imgbox { display: none; position: relative; margin-top: 6px; width: fit-content; }
+  #imgbox img { max-height: 110px; max-width: 100%; border-radius: 6px; border: 1px solid var(--border); display: block; }
+  #imgbox button { position: absolute; top: 4px; right: 4px; padding: 0 6px; background: rgba(0,0,0,.55); color: #fff; border: 0; }
+
+  #adv { display: none; }
+  #adv.open { display: block; }
+  #adv label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  #adv .field { border: 1px solid var(--border); border-radius: 7px; padding: 5px 7px; margin-bottom: 6px; }
+  #adv .field:focus-within { border-color: var(--accent); }
+  #adv input { width: 100%; border: 0; outline: none; background: transparent; user-select: text; }
+  .chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .chips button { font-size: 12px; padding: 1px 8px; border-radius: 12px; }
+
+  #outcard { flex: 1; min-height: 80px; display: flex; flex-direction: column; }
+  #output {
+    flex: 1; overflow-y: auto; white-space: pre-wrap; word-break: break-word; user-select: text; cursor: text;
+  }
+  #output:empty::before { content: attr(data-placeholder); color: var(--muted); }
+  #output.error { color: var(--danger); }
+  #status { flex: 1; }
+  .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--muted); border-top-color: transparent;
+    border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 4px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(0,0,0,.75); color: #fff;
+    padding: 4px 12px; border-radius: 14px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="seg" id="modes">
+      <button data-mode="en2zh" title="英文 → 中文">英→中</button>
+      <button data-mode="zh2en" title="中文 → 英文">中→英</button>
+      <button data-mode="auto" title="首个字母为英文则译为中文，否则译为英文">自动</button>
+      <select id="custom" title="翻译为其他语言"></select>
+    </div>
+    <button class="icon" id="swap" title="切换 英→中 / 中→英 (Ctrl+Shift+S)">⇄</button>
+    <span class="spacer"></span>
+    <button class="icon" id="expand" title="展开：自定义翻译要求 / 术语表">要求▾</button>
+    <button class="icon" id="pin" title="窗口置顶">📌</button>
+    <button class="icon" id="hide" title="隐藏到托盘 (Esc)">—</button>
+  </div>
+
+  <div class="card" id="adv">
+    <div class="field">
+      <label for="instruction">翻译要求（每行一条，例如：保留 Markdown 格式 / 语气口语化）</label>
+      <textarea id="instruction" rows="1" placeholder="按你的要求翻译…"></textarea>
+    </div>
+    <div class="field">
+      <label for="glossary">术语表（术语:译法, 术语2:译法2 或 JSON）</label>
+      <input id="glossary" placeholder="碳纤维:carbon fiber, 抗裂缝:crack resistance">
+    </div>
+    <div class="chips">
+      <button data-inst="严格保留原文格式（换行、Markdown、代码块）">保留格式</button>
+      <button data-inst="译文自然口语化">口语化</button>
+      <button data-inst="使用正式书面语">正式</button>
+      <button data-inst="严格保留合法 JSON 语法格式，仅翻译 value 文本">JSON</button>
+      <button id="clearAdv">清空</button>
+    </div>
+  </div>
+
+  <div class="card" id="incard">
+    <textarea id="input" placeholder="输入文本，或粘贴 / 拖入图片…"></textarea>
+    <div id="imgbox"><img id="img" alt=""><button id="rmimg" title="移除图片">×</button></div>
+    <div class="row">
+      <button class="icon" id="pick" title="选择图片（也可直接 Ctrl+V 粘贴或拖入）">图片</button>
+      <button class="icon" id="clear" title="清空">清空</button>
+      <span class="hint" id="detect"></span>
+      <span class="spacer"></span>
+      <button class="primary" id="go" title="Ctrl+Enter">翻译</button>
+    </div>
+    <input type="file" id="file" accept="image/*" hidden>
+  </div>
+
+  <div class="card" id="outcard">
+    <div id="output" data-placeholder="译文"></div>
+    <div class="row">
+      <span class="hint" id="status"></span>
+      <button class="icon" id="copy" title="复制译文">复制</button>
+    </div>
+  </div>
+  <div id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const MAX_IMG_SIDE = 2048;
+  const state = { cfg: {}, langs: [], image: "", reqId: 0, busy: false, startedAt: 0, text: "" };
+  const LANG_SHORT = { zh: "中", en: "英" };
+
+  // ---------- helpers ----------
+  const langName = (code) => (state.langs.find((l) => l.code === code) || {}).name || code;
+  const short = (code) => LANG_SHORT[code] || langName(code);
+
+  // Same rule as Go translate.DetectTarget: first letter Latin -> zh, other -> en, none -> zh.
+  function detectTarget(text) {
+    const m = text.match(/\p{L}/u);
+    if (!m) return "zh";
+    return /\p{Script=Latin}/u.test(m[0]) ? "zh" : "en";
+  }
+
+  function targetFor(mode, text) {
+    switch (mode) {
+      case "en2zh": return "zh";
+      case "zh2en": return "en";
+      case "custom": return state.cfg.customTarget;
+      default: return detectTarget(text);
+    }
+  }
+
+  function autoGrow(el, maxRatio) {
+    el.style.height = "auto";
+    const max = Math.max(60, window.innerHeight * maxRatio);
+    const h = Math.min(el.scrollHeight, max);
+    el.style.height = h + "px";
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
+  }
+  const growAll = () => { autoGrow($("input"), 0.42); autoGrow($("instruction"), 0.2); };
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1400);
+  }
+
+  let saveTimer;
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => window.goSaveConfig(state.cfg), 300);
+  }
+
+  // ---------- rendering ----------
+  function renderMode() {
+    const mode = state.cfg.mode;
+    document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+    const sel = $("custom");
+    sel.classList.toggle("on", mode === "custom");
+    sel.value = mode === "custom" ? state.cfg.customTarget : "";
+    renderDetect();
+  }
+
+  function renderDetect() {
+    const text = $("input").value;
+    if (state.cfg.mode !== "auto") { $("detect").textContent = ""; return; }
+    if (!text.trim() && !state.image) { $("detect").textContent = "自动检测"; return; }
+    const tgt = detectTarget(text);
+    $("detect").textContent = "自动：→ " + short(tgt);
+  }
+
+  function renderPin() { $("pin").classList.toggle("on", !!state.cfg.pinned); }
+  function renderAdv() {
+    $("adv").classList.toggle("open", !!state.cfg.expanded);
+    $("expand").classList.toggle("on", !!state.cfg.expanded);
+    $("expand").textContent = state.cfg.expanded ? "要求▴" : "要求▾";
+    growAll();
+  }
+
+  function renderImage() {
+    $("imgbox").style.display = state.image ? "block" : "none";
+    $("img").src = state.image || "";
+    renderDetect();
+  }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    $("go").textContent = busy ? "停止" : "翻译";
+  }
+
+  function setStatus(html) { $("status").innerHTML = html; }
+
+  // ---------- actions ----------
+  function setMode(mode) {
+    state.cfg.mode = mode; renderMode(); save();
+  }
+
+  function swap() {
+    setMode(state.cfg.mode === "zh2en" ? "en2zh" : "zh2en");
+    toast(state.cfg.mode === "zh2en" ? "中 → 英" : "英 → 中");
+    if (($("input").value.trim() || state.image) && $("output").textContent) translate();
+  }
+
+  function translate() {
+    const text = $("input").value;
+    if (!text.trim() && !state.image) { $("input").focus(); return; }
+    const id = ++state.reqId;
+    const target = state.cfg.mode === "auto" ? "auto" : targetFor(state.cfg.mode, text);
+    state.text = "";
+    const out = $("output");
+    out.classList.remove("error");
+    out.textContent = "";
+    state.startedAt = performance.now();
+    setBusy(true);
+    setStatus('<span class="spin"></span>翻译中…');
+    window.goTranslate(id, {
+      text, image: state.image, target, source: "auto",
+      instruction: state.cfg.expanded ? state.cfg.instruction : "",
+      glossary: state.cfg.expanded ? state.cfg.glossary : "",
+    }).catch((e) => window.onTx({ id, type: "error", text: String(e) }));
+  }
+
+  function stop() {
+    state.reqId++;
+    window.goCancel();
+    setBusy(false);
+    setStatus("已停止");
+  }
+
+  // Events pushed from Go: {id, type: meta|delta|done|error, text}
+  window.onTx = (ev) => {
+    if (ev.id !== state.reqId) return;
+    const out = $("output");
+    switch (ev.type) {
+      case "meta":
+        setStatus('<span class="spin"></span>翻译为' + langName(ev.text) + "…");
+        break;
+      case "delta":
+        state.text += ev.text;
+        out.textContent = state.text;
+        out.scrollTop = out.scrollHeight;
+        break;
+      case "done":
+        out.textContent = ev.text;
+        setBusy(false);
+        setStatus(((performance.now() - state.startedAt) / 1000).toFixed(1) + " s");
+        break;
+      case "error":
+        out.classList.add("error");
+        out.textContent = (state.text ? state.text + "\n\n" : "") + "⚠ " + ev.text;
+        setBusy(false);
+        setStatus("失败");
+        break;
+    }
+  };
+
+  window.onPin = (on) => { state.cfg.pinned = on; renderPin(); };
+  window.onShown = () => { const i = $("input"); i.focus(); i.select(); };
+
+  async function copyOutput() {
+    const text = $("output").textContent;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    toast("已复制");
+  }
+
+  // ---------- images ----------
+  function readAsDataURL(blob) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result); r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+
+  // Downscale very large images so the request stays small.
+  function normalizeImage(dataURL) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const side = Math.max(img.width, img.height);
+        if (side <= MAX_IMG_SIDE && dataURL.length < 6e6) return resolve(dataURL);
+        const k = Math.min(1, MAX_IMG_SIDE / side);
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.92));
+      };
+      img.onerror = () => resolve("");
+      img.src = dataURL;
+    });
+  }
+
+  async function setImageFile(file) {
+    if (!file || !file.type.startsWith("image/")) { toast("不是图片"); return; }
+    const url = await normalizeImage(await readAsDataURL(file));
+    if (!url) { toast("无法读取图片"); return; }
+    state.image = url;
+    renderImage();
+    toast("已添加图片");
+  }
+
+  // ---------- wiring ----------
+  function bind() {
+    document.querySelectorAll("#modes button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+    $("custom").onchange = (e) => {
+      if (!e.target.value) return;
+      state.cfg.customTarget = e.target.value; setMode("custom");
+    };
+    $("swap").onclick = swap;
+    $("pin").onclick = () => {
+      state.cfg.pinned = !state.cfg.pinned; renderPin();
+      window.goSetPin(state.cfg.pinned);
+      toast(state.cfg.pinned ? "已置顶" : "取消置顶");
+    };
+    $("hide").onclick = () => window.goHide();
+    $("expand").onclick = () => {
+      state.cfg.expanded = !state.cfg.expanded; renderAdv(); save();
+      if (state.cfg.expanded) $("instruction").focus();
+    };
+    $("go").onclick = () => state.busy ? stop() : translate();
+    $("clear").onclick = () => {
+      $("input").value = ""; state.image = ""; renderImage(); growAll();
+      $("output").textContent = ""; setStatus(""); $("input").focus();
+    };
+    $("copy").onclick = copyOutput;
+    $("pick").onclick = () => $("file").click();
+    $("file").onchange = (e) => { setImageFile(e.target.files[0]); e.target.value = ""; };
+    $("rmimg").onclick = () => { state.image = ""; renderImage(); };
+
+    $("input").addEventListener("input", () => { autoGrow($("input"), 0.42); renderDetect(); });
+    $("instruction").addEventListener("input", (e) => {
+      state.cfg.instruction = e.target.value; autoGrow(e.target, 0.2); save();
+    });
+    $("glossary").addEventListener("input", (e) => { state.cfg.glossary = e.target.value; save(); });
+    document.querySelectorAll(".chips button[data-inst]").forEach((b) => b.onclick = () => {
+      const lines = state.cfg.instruction ? state.cfg.instruction.split("\n") : [];
+      if (!lines.includes(b.dataset.inst)) lines.push(b.dataset.inst);
+      state.cfg.instruction = lines.filter(Boolean).join("\n");
+      $("instruction").value = state.cfg.instruction; growAll(); save();
+    });
+    $("clearAdv").onclick = () => {
+      state.cfg.instruction = ""; state.cfg.glossary = "";
+      $("instruction").value = ""; $("glossary").value = ""; growAll(); save();
+    };
+
+    // Paste images anywhere (text paste keeps default behaviour). Office apps put
+    // both text and a rendered image on the clipboard: prefer the text then.
+    document.addEventListener("paste", (e) => {
+      const items = Array.from((e.clipboardData || {}).items || []);
+      if (items.some((it) => it.kind === "string" && it.type === "text/plain")) return;
+      const img = items.find((it) => it.kind === "file" && it.type.startsWith("image/"));
+      if (img) { e.preventDefault(); setImageFile(img.getAsFile()); }
+    });
+
+    // Drag & drop images or text.
+    const card = $("incard");
+    document.addEventListener("dragover", (e) => { e.preventDefault(); card.classList.add("dropping"); });
+    document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) card.classList.remove("dropping"); });
+    document.addEventListener("drop", (e) => {
+      e.preventDefault(); card.classList.remove("dropping");
+      const f = Array.from(e.dataTransfer.files || []).find((x) => x.type.startsWith("image/"));
+      if (f) return setImageFile(f);
+      const t = e.dataTransfer.getData("text/plain");
+      if (t) { $("input").value = t; growAll(); renderDetect(); }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); state.busy ? stop() : translate(); }
+      else if (e.ctrlKey && e.shiftKey && (e.key === "S" || e.key === "s")) { e.preventDefault(); swap(); }
+      else if (e.key === "Escape") { e.preventDefault(); window.goHide(); }
+    });
+    window.addEventListener("resize", growAll);
+  }
+
+  async function init() {
+    bind();
+    const info = await window.goInit();
+    state.cfg = info.config; state.langs = info.langs;
+    const sel = $("custom");
+    sel.innerHTML = '<option value="">其他…</option>' + state.langs
+      .filter((l) => l.code !== "zh" && l.code !== "en")
+      .map((l) => `<option value="${l.code}">→ ${l.name}</option>`).join("");
+    $("instruction").value = state.cfg.instruction || "";
+    $("glossary").value = state.cfg.glossary || "";
+    $("hide").title = `隐藏到托盘 (Esc，${info.hotkey} 唤出)`;
+    renderMode(); renderPin(); renderAdv(); renderImage();
+    if (info.notice) toast(info.notice);
+    $("input").focus();
+  }
+  init();
+})();
+</script>
+</body>
+</html>
