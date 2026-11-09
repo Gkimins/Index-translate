@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	webview2 "github.com/jchv/go-webview2"
 
@@ -34,6 +35,7 @@ const (
 	hotkeyName = "Ctrl+Alt+T"
 	hotkeyMods = winapi.ModControl | winapi.ModAlt
 	hotkeyKey  = 'T'
+	logoSize   = 52 // compact logo edge, DIPs
 )
 
 type app struct {
@@ -46,6 +48,12 @@ type app struct {
 	cfg      config.Config // UI thread only
 	pinned   atomic.Bool
 	quitting atomic.Bool
+	compact  atomic.Bool
+	pressing atomic.Bool // tracking a press on the compact logo
+
+	// Full-window geometry saved while collapsed to the logo (UI thread only).
+	fullRect          winapi.Rect
+	fullStyle, fullEx uintptr
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -97,6 +105,9 @@ func main() {
 	if a.cfg.Pinned {
 		winapi.SetTopMost(a.hwnd, true)
 	}
+	if a.cfg.Compact {
+		a.setCompact(true)
+	}
 
 	a.bind()
 	a.w.SetHtml(indexHTML)
@@ -141,9 +152,14 @@ func (a *app) startTray(scale float64) {
 }
 
 // toggle runs on the tray thread. The hotkey hides only when the window is
-// already in front; tray clicks hide whenever it is visible.
+// already in front (or expands the floating logo); tray clicks hide whenever it
+// is visible.
 func (a *app) toggle(fromHotkey bool) {
 	visible := winapi.IsVisible(a.hwnd)
+	if fromHotkey && visible && a.compact.Load() {
+		a.w.Dispatch(func() { a.setCompact(false) })
+		return
+	}
 	if visible && (!fromHotkey || winapi.IsForeground(a.hwnd)) {
 		winapi.Hide(a.hwnd)
 		return
@@ -169,11 +185,93 @@ func (a *app) exit() {
 
 func (a *app) saveWindowSize() {
 	r := winapi.WindowRect(a.hwnd)
+	if a.compact.Load() {
+		a.cfg.LogoX, a.cfg.LogoY, a.cfg.LogoPlaced = int(r.Left), int(r.Top), true
+		r = a.fullRect
+	}
 	scale := float64(winapi.WindowDPI(a.hwnd)) / 96
 	if w, h := float64(r.Right-r.Left)/scale, float64(r.Bottom-r.Top)/scale; w > 0 && h > 0 {
 		a.cfg.Width, a.cfg.Height = int(w), int(h)
 	}
 	_ = config.Save(a.cfg)
+}
+
+// setCompact switches between the full window and the floating logo. It must run
+// on the UI thread.
+func (a *app) setCompact(on bool) {
+	if a.compact.Load() == on {
+		return
+	}
+	scale := float64(winapi.WindowDPI(a.hwnd)) / 96
+	if on {
+		a.fullRect = winapi.WindowRect(a.hwnd)
+		a.fullStyle, a.fullEx = winapi.Styles(a.hwnd)
+		size := int32(logoSize * scale)
+		r := winapi.Rect{Left: a.fullRect.Right - size - int32(24*scale), Top: a.fullRect.Top + int32(48*scale)}
+		if a.cfg.LogoPlaced {
+			r.Left, r.Top = int32(a.cfg.LogoX), int32(a.cfg.LogoY)
+		}
+		r.Right, r.Bottom = r.Left+size, r.Top+size
+		r = winapi.ClampToWorkArea(r)
+
+		a.compact.Store(true)
+		a.w.Eval("window.onCompact && window.onCompact(true)")
+		winapi.Hide(a.hwnd)
+		winapi.AllowTinySize(true)
+		winapi.SetStyles(a.hwnd, winapi.WSPopup|winapi.WSClipChildren,
+			(a.fullEx|winapi.WSExToolWindow)&^winapi.WSExAppWindow)
+		winapi.SetBounds(a.hwnd, r, true) // the logo always floats on top
+		winapi.SetRoundRegion(a.hwnd, size, size, int32(14*scale))
+		winapi.Show(a.hwnd)
+		winapi.SetTopMost(a.hwnd, true) // z-order set while hidden does not stick
+	} else {
+		logo := winapi.WindowRect(a.hwnd)
+		a.cfg.LogoX, a.cfg.LogoY, a.cfg.LogoPlaced = int(logo.Left), int(logo.Top), true
+		// Open the window so its top-right corner sits at the logo.
+		w, h := a.fullRect.Right-a.fullRect.Left, a.fullRect.Bottom-a.fullRect.Top
+		r := winapi.ClampToWorkArea(winapi.Rect{Left: logo.Right - w, Top: logo.Top, Right: logo.Right, Bottom: logo.Top + h})
+
+		a.compact.Store(false)
+		winapi.Hide(a.hwnd)
+		winapi.SetRoundRegion(a.hwnd, 0, 0, 0)
+		winapi.SetStyles(a.hwnd, a.fullStyle, a.fullEx)
+		winapi.AllowTinySize(false)
+		winapi.SetBounds(a.hwnd, r, a.pinned.Load())
+		winapi.Show(a.hwnd)
+		winapi.SetTopMost(a.hwnd, a.pinned.Load())
+		a.w.Eval("window.onCompact && window.onCompact(false)")
+	}
+	a.cfg.Compact = on
+	_ = config.Save(a.cfg)
+}
+
+// logoPress tracks a press on the compact logo with the real cursor (the page
+// does not get fresh coordinates while the button is held): moving a few pixels
+// starts a native window move, releasing first expands the window.
+func (a *app) logoPress() {
+	if !a.pressing.CompareAndSwap(false, true) {
+		return
+	}
+	x0, y0 := winapi.CursorPos()
+	go func() {
+		defer a.pressing.Store(false)
+		for winapi.PrimaryButtonDown() {
+			x, y := winapi.CursorPos()
+			if abs32(x-x0)+abs32(y-y0) > 3 {
+				a.w.Dispatch(func() { winapi.StartDrag(a.hwnd) })
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		a.w.Dispatch(func() { a.setCompact(false) })
+	}()
+}
+
+func abs32(v int32) int32 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // setPin must run on the UI thread.
@@ -206,6 +304,8 @@ func (a *app) bind() {
 	}))
 	must(a.w.Bind("goSetPin", func(on bool) { a.setPin(on, false) }))
 	must(a.w.Bind("goHide", func() { winapi.Hide(a.hwnd) }))
+	must(a.w.Bind("goSetCompact", a.setCompact))
+	must(a.w.Bind("goLogoPress", a.logoPress))
 	must(a.w.Bind("goCancel", a.cancelCurrent))
 	// Bound functions run on the UI thread: start the request and return at once.
 	must(a.w.Bind("goTranslate", func(id int, req translate.Request) {

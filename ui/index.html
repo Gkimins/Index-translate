@@ -78,6 +78,20 @@
   #toast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(0,0,0,.75); color: #fff;
     padding: 4px 12px; border-radius: 14px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.show { opacity: 1; }
+
+  /* Compact mode: the window shrinks to a floating logo. */
+  #logo {
+    display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
+    background: var(--accent); color: #fff; font: 700 28px/1 "Microsoft YaHei UI", sans-serif; cursor: pointer;
+  }
+  #logo:hover { filter: brightness(1.08); }
+  #logo.busy::after { content: ""; position: absolute; right: 6px; top: 6px; width: 7px; height: 7px;
+    border-radius: 50%; background: #fff; animation: blink 1s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  body.compact { padding: 0; }
+  body.compact > :not(#logo) { display: none !important; }
+  body.compact #logo { display: flex; }
+  #mini { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; padding: 3px 6px; }
 </style>
 </head>
 <body>
@@ -92,8 +106,10 @@
     <span class="spacer"></span>
     <button class="icon" id="expand" title="展开：自定义翻译要求 / 术语表">要求▾</button>
     <button class="icon" id="pin" title="窗口置顶">📌</button>
+    <button class="icon" id="mini" title="收起为悬浮图标（点击图标展开，拖动可移动）">译</button>
     <button class="icon" id="hide" title="隐藏到托盘 (Esc)">—</button>
   </div>
+  <div id="logo" title="点击展开，拖动移动">译</div>
 
   <div class="card" id="adv">
     <div class="field">
@@ -219,6 +235,7 @@
   function setBusy(busy) {
     state.busy = busy;
     $("go").textContent = busy ? "停止" : "翻译";
+    $("logo").classList.toggle("busy", busy);
   }
 
   function setStatus(html) { $("status").innerHTML = html; }
@@ -289,6 +306,10 @@
 
   window.onPin = (on) => { state.cfg.pinned = on; renderPin(); };
   window.onShown = () => { const i = $("input"); i.focus(); i.select(); };
+  window.onCompact = (on) => {
+    document.body.classList.toggle("compact", on);
+    if (!on) { growAll(); $("input").focus(); }
+  };
 
   async function copyOutput() {
     const text = $("output").textContent;
@@ -355,6 +376,10 @@
       toast(state.cfg.pinned ? "已置顶" : "取消置顶");
     };
     $("hide").onclick = () => window.goHide();
+    $("mini").onclick = () => window.goSetCompact(true);
+
+    // Logo: Go tracks the press natively — a click expands, a drag moves the window.
+    $("logo").addEventListener("pointerdown", (e) => { if (e.button === 0) window.goLogoPress(); });
     $("expand").onclick = () => {
       state.cfg.expanded = !state.cfg.expanded; renderAdv(); save();
       if (state.cfg.expanded) $("instruction").focus();
@@ -426,6 +451,7 @@
     $("glossary").value = state.cfg.glossary || "";
     $("hide").title = `隐藏到托盘 (Esc，${info.hotkey} 唤出)`;
     renderMode(); renderPin(); renderAdv(); renderImage();
+    document.body.classList.toggle("compact", !!state.cfg.compact);
     if (info.notice) toast(info.notice);
     $("input").focus();
   }

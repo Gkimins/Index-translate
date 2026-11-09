@@ -20,6 +20,10 @@ type Config struct {
 	Glossary     string `json:"glossary"`
 	Width        int    `json:"width"`
 	Height       int    `json:"height"`
+	Compact      bool   `json:"compact"` // collapsed to the floating logo
+	LogoPlaced   bool   `json:"logoPlaced"`
+	LogoX        int    `json:"logoX"` // logo position, physical pixels
+	LogoY        int    `json:"logoY"`
 }
 
 func Default() Config {

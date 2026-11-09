@@ -66,11 +66,14 @@ const (
 
 	gwlpWndProc = ^uintptr(3) // -4
 
-	wmClose        = 0x0010
-	wmSetIcon      = 0x0080
-	wmNull         = 0x0000
-	wmExitMenuLoop = 0x0212
-	wmExitSizeMove = 0x0232
+	wmClose         = 0x0010
+	wmSetIcon       = 0x0080
+	wmNull          = 0x0000
+	wmExitMenuLoop  = 0x0212
+	wmExitSizeMove  = 0x0232
+	wmGetMinMaxInfo = 0x0024
+	wmNCLButtonDown = 0x00A1
+	htCaption       = 2
 
 	mbIconError = 0x10
 )
@@ -165,12 +168,18 @@ var (
 	origWndProc uintptr
 	onCloseHook func() bool
 	onModalExit func()
+	noMinSize   bool
 	subclassCB  = windows.NewCallback(subclassProc)
 )
 
 func subclassProc(hwnd, msg, wp, lp uintptr) uintptr {
 	if msg == wmClose && onCloseHook != nil && onCloseHook() {
 		return 0
+	}
+	if msg == wmGetMinMaxInfo && noMinSize {
+		// Skip go-webview2's min-size clamp so the compact logo can be tiny.
+		r, _, _ := procDefWindowProcW.Call(hwnd, msg, wp, lp)
+		return r
 	}
 	r, _, _ := procCallWindowProcW.Call(origWndProc, hwnd, msg, wp, lp)
 	if (msg == wmExitSizeMove || msg == wmExitMenuLoop) && onModalExit != nil {
