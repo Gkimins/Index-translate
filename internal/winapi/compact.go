@@ -80,19 +80,29 @@ func SetRoundRegion(hwnd uintptr, w, h, radius int32) {
 	procSetWindowRgn.Call(hwnd, rgn, 1) // the system owns rgn afterwards
 }
 
+// WorkAreaFor returns the work area (screen bounds minus the taskbar) of the
+// monitor nearest to r. Returns a zero Rect if no monitor could be resolved.
+func WorkAreaFor(r Rect) Rect {
+	mon, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), monitorNearest)
+	if mon == 0 {
+		return Rect{}
+	}
+	mi := monitorInfo{}
+	mi.CbSize = uint32(unsafe.Sizeof(mi))
+	if ok, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); ok == 0 {
+		return Rect{}
+	}
+	return mi.Work
+}
+
 // ClampToWorkArea moves r (keeping its size) fully inside the work area of the
 // monitor nearest to it.
 func ClampToWorkArea(r Rect) Rect {
-	mon, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), monitorNearest)
-	mi := monitorInfo{}
-	mi.CbSize = uint32(unsafe.Sizeof(mi))
-	if mon == 0 {
+	wa := WorkAreaFor(r)
+	if wa == (Rect{}) {
 		return r
 	}
-	if ok, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); ok == 0 {
-		return r
-	}
-	w, h, wa := r.Right-r.Left, r.Bottom-r.Top, mi.Work
+	w, h := r.Right-r.Left, r.Bottom-r.Top
 	if r.Left+w > wa.Right {
 		r.Left = wa.Right - w
 	}

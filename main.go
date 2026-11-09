@@ -227,9 +227,20 @@ func (a *app) setCompact(on bool) {
 	} else {
 		logo := winapi.WindowRect(a.hwnd)
 		a.cfg.LogoX, a.cfg.LogoY, a.cfg.LogoPlaced = int(logo.Left), int(logo.Top), true
-		// Open the window so its top-right corner sits at the logo.
+		// Grow from whichever corner the logo is actually nearest, so the window
+		// expands "into" the screen instead of jumping to a hardcoded corner that
+		// may be clipped (and reflowed elsewhere) once clamped to the work area.
 		w, h := a.fullRect.Right-a.fullRect.Left, a.fullRect.Bottom-a.fullRect.Top
-		r := winapi.ClampToWorkArea(winapi.Rect{Left: logo.Right - w, Top: logo.Top, Right: logo.Right, Bottom: logo.Top + h})
+		left, top := logo.Left, logo.Top
+		if wa := winapi.WorkAreaFor(logo); wa != (winapi.Rect{}) {
+			if cx := (logo.Left + logo.Right) / 2; cx > (wa.Left+wa.Right)/2 {
+				left = logo.Right - w
+			}
+			if cy := (logo.Top + logo.Bottom) / 2; cy > (wa.Top+wa.Bottom)/2 {
+				top = logo.Bottom - h
+			}
+		}
+		r := winapi.ClampToWorkArea(winapi.Rect{Left: left, Top: top, Right: left + w, Bottom: top + h})
 
 		a.compact.Store(false)
 		winapi.Hide(a.hwnd)
