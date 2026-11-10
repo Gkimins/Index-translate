@@ -294,6 +294,8 @@
         out.textContent = ev.text;
         setBusy(false);
         setStatus(((performance.now() - state.startedAt) / 1000).toFixed(1) + " s");
+        copyToClipboard(ev.text);
+        toast("已复制");
         break;
       case "error":
         out.classList.add("error");
@@ -311,8 +313,7 @@
     if (!on) { growAll(); $("input").focus(); }
   };
 
-  async function copyOutput() {
-    const text = $("output").textContent;
+  async function copyToClipboard(text) {
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
@@ -321,6 +322,12 @@
       ta.value = text; document.body.appendChild(ta); ta.select();
       document.execCommand("copy"); ta.remove();
     }
+  }
+
+  async function copyOutput() {
+    const text = $("output").textContent;
+    if (!text) return;
+    await copyToClipboard(text);
     toast("已复制");
   }
 
