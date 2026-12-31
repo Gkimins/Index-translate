@@ -1,0 +1,54 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      CGO_ENABLED: "0"
+      GOOS: windows
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet & test
+        run: go vet ./... && go test ./...
+
+      - name: Build dist
+        id: dist
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-H windowsgui -s -w" -o dist/IndexTranslate.exe .
+          cp README.md dist/README.md
+          name="IndexTranslate-$(date -u +%Y%m%d)-${GITHUB_SHA::7}-win64"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          (cd dist && 7z a -tzip "../$name.zip" IndexTranslate.exe README.md)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dist.outputs.name }}
+          path: dist/
+
+      - name: Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.dist.outputs.name }}.zip
+          generate_release_notes: true
