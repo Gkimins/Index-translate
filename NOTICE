@@ -1,0 +1,7 @@
+Index Translate (Windows desktop client)
+Copyright 2026 Gkimins
+
+This product includes software derived from Index-Translate
+(https://github.com/bilibili/Index-Translate), licensed under the
+Apache License, Version 2.0. The prompt-building logic in
+internal/translate is a Go port of inference/llm/call_api.py.

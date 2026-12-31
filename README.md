@@ -5,7 +5,10 @@
 基于 B 站免费公开的
 [Index-Translate](https://index-translate.bilibili.com/v1) API 开发的小型 Windows 翻译客户端，
 使用 `Index-Translate-35B-A3B` 模型。用 Go 编写（不依赖 cgo），界面基于 WebView2；提示词构建方式
-与 `call_api.py` 完全一致。
+与上游 [`call_api.py`](https://github.com/bilibili/Index-Translate/blob/main/inference/llm/call_api.py) 完全一致。
+
+> **免责声明：** 本项目为非官方的社区客户端，与哔哩哔哩（Bilibili）无任何关联，
+> 亦未获其认可或支持。Index-Translate API 的使用须遵守 Bilibili 的服务条款。
 
 ## 功能特性
 
@@ -58,3 +61,8 @@ internal/config/              JSON 配置读写
 internal/winapi/              Win32 接口：置顶、显示/隐藏、关闭到托盘、托盘图标、全局快捷键、悬浮图标
 assets/icon.ico               应用/托盘图标
 ```
+
+## 许可证
+
+[Apache License 2.0](LICENSE)。`internal/translate` 中的提示词构建逻辑移植自
+[bilibili/Index-Translate](https://github.com/bilibili/Index-Translate/blob/main/inference/llm/call_api.py)（Apache-2.0），详见 [NOTICE](NOTICE)。

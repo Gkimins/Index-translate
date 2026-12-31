@@ -10,3 +10,9 @@ __pycache__/
 .claude
 .cursor
 *.iml
+# local tooling / reference files (not part of the project)
+.trellis/
+.fastRequest/
+AGENTS.md
+.gitattributes
+/call_api.py

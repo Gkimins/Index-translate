@@ -5,7 +5,11 @@ English | [中文](README.md)
 A small Windows translator for the free public
 [Index-Translate](https://index-translate.bilibili.com/v1) API, using the
 `Index-Translate-35B-A3B` model. Written in Go (no cgo) with a WebView2 UI; prompts are
-built exactly like `call_api.py`.
+built exactly like the upstream [`call_api.py`](https://github.com/bilibili/Index-Translate/blob/main/inference/llm/call_api.py).
+
+> **Disclaimer:** this is an unofficial, community-built client. It is not affiliated with,
+> endorsed by, or supported by Bilibili. Use of the Index-Translate API is subject to
+> Bilibili's terms of service.
 
 ## Features
 
@@ -64,3 +68,8 @@ internal/config/            JSON settings
 internal/winapi/            Win32: topmost, show/hide, close-to-tray, tray icon, global hotkey, floating logo
 assets/icon.ico              app/tray icon
 ```
+
+## License
+
+[Apache License 2.0](LICENSE). The prompt-building logic in `internal/translate` is ported from
+[bilibili/Index-Translate](https://github.com/bilibili/Index-Translate/blob/main/inference/llm/call_api.py) (Apache-2.0); see [NOTICE](NOTICE).
