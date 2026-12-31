@@ -36,10 +36,14 @@ jobs:
         run: |
           mkdir -p dist
           go build -trimpath -ldflags "-H windowsgui -s -w" -o dist/IndexTranslate.exe .
-          cp README.md dist/README.md
-          name="IndexTranslate-$(date -u +%Y%m%d)-${GITHUB_SHA::7}-win64"
+          cp README.md LICENSE NOTICE dist/
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            name="IndexTranslate-${GITHUB_REF_NAME}-win64"
+          else
+            name="IndexTranslate-$(date -u +%Y%m%d)-${GITHUB_SHA::7}-win64"
+          fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          (cd dist && 7z a -tzip "../$name.zip" IndexTranslate.exe README.md)
+          (cd dist && 7z a -tzip "../$name.zip" IndexTranslate.exe README.md LICENSE NOTICE)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -50,5 +54,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: Index Translate ${{ github.ref_name }}
           files: ${{ steps.dist.outputs.name }}.zip
           generate_release_notes: true
+          fail_on_unmatched_files: true
